@@ -20,23 +20,23 @@ AC_DEFUN([AX_LIBCDATETIME_CHECK_FUNC_CTIME],
         [[ctime_r( NULL, NULL, 0 )]] )],
         [AC_MSG_RESULT(
           [with additional size argument])
-        ac_cv_cv_ctime_r_size=yes],
-        [ac_cv_cv_ctime_r_size=no])
+        ac_cv_ctime_r_size=yes],
+        [ac_cv_ctime_r_size=no])
 
     AS_IF(
-      [test "x$ac_cv_cv_ctime_r_size" = xno],
+      [test "x$ac_cv_ctime_r_size" = xno],
       [AC_LINK_IFELSE(
         [AC_LANG_PROGRAM(
           [[#include <time.h>]],
           [[ctime_r( NULL, NULL )]] )],
         [AC_MSG_RESULT(
           [with two arguments])
-        ac_cv_cv_ctime_r_posix=yes],
-        [ac_cv_cv_ctime_r_posix=no])
+        ac_cv_ctime_r_posix=yes],
+        [ac_cv_ctime_r_posix=no])
       ])
 
     AS_IF(
-      [test "x$ac_cv_cv_ctime_r_posix" = xno],
+      [test "x$ac_cv_ctime_r_posix" = xno],
       [CPPFLAGS="$CPPFLAGS -D_POSIX_PTHREAD_SEMANTICS"
       AC_LINK_IFELSE(
         [AC_LANG_PROGRAM(
@@ -44,14 +44,14 @@ AC_DEFUN([AX_LIBCDATETIME_CHECK_FUNC_CTIME],
           [[ctime_r( NULL, NULL )]] )],
         [AC_MSG_RESULT(
           [with two arguments and definition _POSIX_PTHREAD_SEMANTICS])
-          ac_cv_cv_ctime_r_posix=yes],
-        [ac_cv_cv_ctime_r_posix=no])
+          ac_cv_ctime_r_posix=yes],
+        [ac_cv_ctime_r_posix=no])
       ])
 
     AC_LANG_POP(C)
 
     AS_IF(
-      [test "x$ac_cv_cv_ctime_r_size" = xno && test "x$ac_cv_cv_ctime_r_posix" = xno],
+      [test "x$ac_cv_ctime_r_size" = xno && test "x$ac_cv_ctime_r_posix" = xno],
       [AC_MSG_WARN(
         [unknown])
       ac_cv_func_ctime_r=no])
@@ -65,7 +65,7 @@ AC_DEFUN([AX_LIBCDATETIME_CHECK_FUNC_CTIME],
       ])
 
     AS_IF(
-      [test "x$ac_cv_cv_ctime_r_size" = xyes],
+      [test "x$ac_cv_ctime_r_size" = xyes],
       [AC_DEFINE(
         [HAVE_CTIME_R_SIZE],
         [1],

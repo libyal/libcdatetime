@@ -13,8 +13,8 @@ libcdatetime_la_SOURCES = \
 	libcdatetime_error.c libcdatetime_error.h \
 	libcdatetime_extern.h \
 	libcdatetime_libcerror.h \
-	libcdatetime_timestamp.c libcdatetime_timestamp.h \
 	libcdatetime_support.c libcdatetime_support.h \
+	libcdatetime_timestamp.c libcdatetime_timestamp.h \
 	libcdatetime_types.h \
 	libcdatetime_unused.h
 
@@ -24,9 +24,9 @@ libcdatetime_la_LIBADD = \
 libcdatetime_la_LDFLAGS = -no-undefined -version-info 1:0:0
 
 EXTRA_DIST = \
-	libcdatetime_definitions.h.in \
 	libcdatetime.rc \
-	libcdatetime.rc.in
+	libcdatetime.rc.in \
+	libcdatetime_definitions.h.in
 
 DISTCLEANFILES = \
 	libcdatetime_definitions.h \

@@ -23,6 +23,10 @@
 #include <memory.h>
 #include <types.h>
 
+#if defined( HAVE_ERRNO_H )
+#include <errno.h>
+#endif
+
 #if !defined( WINAPI )
 #if defined( HAVE_SYS_TIME_H )
 #include <sys/time.h>
@@ -30,8 +34,6 @@
 
 #include <time.h>
 #endif /* !defined( WINAPI ) */
-
-#include <errno.h>
 
 #include "libcdatetime_definitions.h"
 #include "libcdatetime_elements.h"
@@ -84,7 +86,7 @@ int libcdatetime_timestamp_initialize(
 		 "%s: unable to create timestamp.",
 		 function );
 
-		goto on_error;
+		return( -1 );
 	}
 	if( memory_set(
 	     internal_timestamp,
@@ -98,19 +100,14 @@ int libcdatetime_timestamp_initialize(
 		 "%s: unable to clear timestamp.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 internal_timestamp );
+
+		return( -1 );
 	}
 	*timestamp = (libcdatetime_timestamp_t *) internal_timestamp;
 
 	return( 1 );
-
-on_error:
-	if( internal_timestamp != NULL )
-	{
-		memory_free(
-		 internal_timestamp );
-	}
-	return( -1 );
 }
 
 /* Frees a timestamp
@@ -261,7 +258,8 @@ int libcdatetime_timestamp_set_current_time(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get current time function for Windows NT4 or earlier NOT implemented yet
 
 #elif defined( HAVE_TIME )
@@ -308,7 +306,7 @@ int libcdatetime_timestamp_set_current_time(
 
 #else
 #error Missing get current time function
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -433,10 +431,10 @@ int libcdatetime_timestamp_get_delta_in_seconds(
 	return( 1 );
 }
 
-
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI timestamp type for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -454,7 +452,7 @@ int libcdatetime_timestamp_get_delta_in_seconds(
 {
 	libcdatetime_internal_timestamp_t *internal_first_timestamp  = NULL;
 	libcdatetime_internal_timestamp_t *internal_second_timestamp = NULL;
-	static char *function                                        = "libcdatetime_timestamp_set_current_time";
+	static char *function                                        = "libcdatetime_timestamp_get_delta_in_seconds";
 	time_t time_delta                                            = 0;
 
 	if( first_timestamp == NULL )
@@ -551,7 +549,7 @@ int libcdatetime_timestamp_get_string_size(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
-		 "%s: invalid date time values.",
+		 "%s: invalid timestamp.",
 		 function );
 
 		return( -1 );
@@ -580,8 +578,8 @@ int libcdatetime_timestamp_get_string_size(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format flags: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_flags );
@@ -595,8 +593,8 @@ int libcdatetime_timestamp_get_string_size(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format type: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_type );
@@ -732,7 +730,7 @@ int libcdatetime_timestamp_copy_to_string_with_index(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
-		 "%s: invalid date time values.",
+		 "%s: invalid timestamp.",
 		 function );
 
 		return( -1 );
@@ -752,14 +750,17 @@ int libcdatetime_timestamp_copy_to_string_with_index(
 
 		goto on_error;
 	}
-/* TODO convert timestamp into elements */
+	/* TODO convert timestamp into elements
+	 */
 
 #if defined( WINAPI ) && ( WINVER < 0x0500 )
-/* TODO */
+/* TODO
+ */
 #error WINAPI support for Windows NT4 or earlier NOT implemented yet
 #endif
 
-/* TODO move this function into time elements ? */
+	/* TODO move this function into time elements ?
+	 */
 #if defined( WINAPI )
 	if( libcdatetime_internal_elements_set_from_filetime_utc(
 	     (libcdatetime_internal_elements_t *) time_elements,

@@ -23,6 +23,10 @@
 #include <memory.h>
 #include <types.h>
 
+#if defined( HAVE_ERRNO_H )
+#include <errno.h>
+#endif
+
 #if !defined( WINAPI )
 #if defined( HAVE_SYS_TIME_H )
 #include <sys/time.h>
@@ -30,8 +34,6 @@
 
 #include <time.h>
 #endif /* !defined( WINAPI ) */
-
-#include <errno.h>
 
 #include "libcdatetime_definitions.h"
 #include "libcdatetime_elements.h"
@@ -84,7 +86,7 @@ int libcdatetime_elements_initialize(
 		 "%s: unable to create elements.",
 		 function );
 
-		goto on_error;
+		return( -1 );
 	}
 	if( memory_set(
 	     internal_elements,
@@ -98,19 +100,14 @@ int libcdatetime_elements_initialize(
 		 "%s: unable to clear elements.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 internal_elements );
+
+		return( -1 );
 	}
 	*elements = (libcdatetime_elements_t *) internal_elements;
 
 	return( 1 );
-
-on_error:
-	if( internal_elements != NULL )
-	{
-		memory_free(
-		 internal_elements );
-	}
-	return( -1 );
 }
 
 /* Frees date and time elements
@@ -252,7 +249,8 @@ int libcdatetime_elements_get_year(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get year function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -314,7 +312,7 @@ int libcdatetime_elements_get_year(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -377,7 +375,8 @@ int libcdatetime_elements_get_day_of_year(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get day of year function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -449,7 +448,7 @@ int libcdatetime_elements_get_day_of_year(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -509,7 +508,8 @@ int libcdatetime_elements_get_month(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get month function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -568,7 +568,7 @@ int libcdatetime_elements_get_month(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -658,7 +658,8 @@ int libcdatetime_elements_get_day_of_month(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get day of month function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -731,7 +732,8 @@ int libcdatetime_elements_get_day_of_month(
 	/* Valid values for the tm_mday member are 1 through 31.
 	 * where 0 can represent the last day of the preceding month
 	 */
-/* TODO: handle if( internal_elements->tm.tm_mday == 0 ) */
+	/* TODO: handle if( internal_elements->tm.tm_mday == 0 )
+	 */
 	if( ( internal_elements->tm.tm_mday <= 0 )
 	 || ( internal_elements->tm.tm_mday > (int) days_in_month ) )
 	{
@@ -749,7 +751,7 @@ int libcdatetime_elements_get_day_of_month(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 /* Retrieves the date values
  * Returns 1 if successful or -1 on error
@@ -865,7 +867,8 @@ int libcdatetime_elements_get_hours(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get hours function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -924,7 +927,7 @@ int libcdatetime_elements_get_hours(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -983,7 +986,8 @@ int libcdatetime_elements_get_minutes(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get minutes function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -1042,7 +1046,7 @@ int libcdatetime_elements_get_minutes(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -1101,7 +1105,8 @@ int libcdatetime_elements_get_seconds(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get seconds function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -1160,7 +1165,7 @@ int libcdatetime_elements_get_seconds(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -1219,7 +1224,8 @@ int libcdatetime_elements_get_milli_seconds(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI get milli seconds function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -1263,7 +1269,7 @@ int libcdatetime_elements_get_milli_seconds(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 /* Retrieves the micro seconds
  * Returns 1 if successful or -1 on error
@@ -1480,7 +1486,8 @@ int libcdatetime_elements_set_date_and_time_values(
 
 		return( -1 );
 	}
-	if( day_of_month > days_in_month )
+	if( ( day_of_month == 0 )
+	 || ( day_of_month > days_in_month ) )
 	{
 		libcerror_error_set(
 		 error,
@@ -1556,7 +1563,8 @@ int libcdatetime_elements_set_date_and_time_values(
 
 		return( -1 );
 	}
-/* TODO get day_of_week */
+	/* TODO get day_of_week
+	 */
 
 	internal_elements->tm.tm_year  = (int) year - 1900;
 	internal_elements->tm.tm_yday  = (int) day_of_year;
@@ -1567,7 +1575,8 @@ int libcdatetime_elements_set_date_and_time_values(
 	internal_elements->tm.tm_min   = (int) minutes;
 	internal_elements->tm.tm_sec   = (int) seconds;
 	internal_elements->tm.tm_isdst = 0;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
 	return( 1 );
 }
 
@@ -1709,7 +1718,8 @@ int libcdatetime_internal_elements_set_from_time_utc(
 
 		return( -1 );
 	}
-#endif
+#endif /* defined( HAVE_GMTIME_R ) */
+
 	return( 1 );
 }
 
@@ -1796,11 +1806,12 @@ int libcdatetime_internal_elements_set_from_time_localtime(
 
 		return( -1 );
 	}
-#endif
+#endif /* defined( HAVE_LOCALTIME_R ) */
+
 	return( 1 );
 }
 
-#endif /* if !defined( WINAPI ) && defined( HAVE_TIME ) && ( defined( HAVE_LOCALTIME ) || defined( HAVE_LOCALTIME_R ) ) */
+#endif /* !defined( WINAPI ) && defined( HAVE_TIME ) && ( defined( HAVE_LOCALTIME ) || defined( HAVE_LOCALTIME_R ) ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -1855,7 +1866,8 @@ int libcdatetime_elements_set_current_time_utc(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI set current time in UTC function for Windows NT4 or earlier NOT implemented yet
 
 #elif defined( HAVE_TIME ) && ( defined( HAVE_GMTIME ) || defined( HAVE_GMTIME_R ) )
@@ -1918,7 +1930,7 @@ int libcdatetime_elements_set_current_time_utc(
 
 #else
 #error Missing get current time in UTC function
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -1973,7 +1985,8 @@ int libcdatetime_elements_set_current_time_localtime(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI set current time in localtime function for Windows NT4 or earlier NOT implemented yet
 
 #elif defined( HAVE_TIME ) && ( defined( HAVE_LOCALTIME ) || defined( HAVE_LOCALTIME_R ) )
@@ -2036,7 +2049,7 @@ int libcdatetime_elements_set_current_time_localtime(
 
 #else
 #error Missing get current time in localtime function
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -2174,7 +2187,8 @@ int libcdatetime_elements_get_delta_in_seconds(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI date and time elements type for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -2267,7 +2281,7 @@ int libcdatetime_elements_get_delta_in_seconds(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 #if defined( WINAPI ) && ( WINVER >= 0x0500 )
 
@@ -2297,7 +2311,8 @@ int libcdatetime_elements_set_from_delta_in_seconds(
 
 	if( number_of_seconds < 0 )
 	{
-/* TODO mark duration as negative ? */
+		/* TODO mark duration as negative ?
+		 */
 		number_of_seconds *= -1;
 	}
 	number_of_seconds *= 10000000;
@@ -2326,7 +2341,8 @@ int libcdatetime_elements_set_from_delta_in_seconds(
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI set from delta in seconds function for Windows NT4 or earlier NOT implemented yet
 
 #else
@@ -2355,10 +2371,12 @@ int libcdatetime_elements_set_from_delta_in_seconds(
 	}
 	internal_elements = (libcdatetime_internal_elements_t *) elements;
 
-/* TODO check bounds of number_of_seconds for time_t cast */
+	/* TODO check bounds of number_of_seconds for time_t cast
+	 */
 	if( number_of_seconds < 0 )
 	{
-/* TODO mark duration as negative ? */
+		/* TODO mark duration as negative ?
+		 */
 		number_of_seconds *= -1;
 	}
 	internal_elements->time = (time_t) number_of_seconds;
@@ -2382,7 +2400,7 @@ int libcdatetime_elements_set_from_delta_in_seconds(
 	return( 1 );
 }
 
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 /* Deterimes the size of the string for the date and time elements
  * The string size includes the end of string character
@@ -2433,8 +2451,8 @@ int libcdatetime_elements_get_string_size(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format flags: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_flags );
@@ -2448,8 +2466,8 @@ int libcdatetime_elements_get_string_size(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format type: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_type );
@@ -2596,7 +2614,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
-		 "%s: invalid date time values.",
+		 "%s: invalid elements.",
 		 function );
 
 		return( -1 );
@@ -2647,8 +2665,8 @@ int libcdatetime_elements_copy_to_string_with_index(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format flags: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_flags );
@@ -2662,8 +2680,8 @@ int libcdatetime_elements_copy_to_string_with_index(
 	{
 		libcerror_error_set(
 		 error,
-		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-		 LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_UNSUPPORTED_VALUE,
 		 "%s: unsupported string format type: 0x%08" PRIx32 ".",
 		 function,
 		 string_format_type );
@@ -2848,12 +2866,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
 			}
-			/* Format: mmm dd, yyyy */
+			/* Format: mmm dd, yyyy
+			 */
 			string[ internal_string_index++ ] = month_string[ 0 ];
 			string[ internal_string_index++ ] = month_string[ 1 ];
 			string[ internal_string_index++ ] = month_string[ 2 ];
@@ -2882,7 +2901,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 					 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-					 "%s: string is too small.",
+					 "%s: invalid string size value too small.",
 					 function );
 
 					return( -1 );
@@ -2898,12 +2917,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
 			}
-			/* Format: yyyy-mm-dd */
+			/* Format: yyyy-mm-dd
+			 */
 			string[ internal_string_index++ ] = (uint8_t) '0' + (uint8_t) ( year / 1000 );
 			year                             %= 1000;
 			string[ internal_string_index++ ] = (uint8_t) '0' + (uint8_t) ( year / 100 );
@@ -2930,7 +2950,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 					 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-					 "%s: string is too small.",
+					 "%s: invalid string size value too small.",
 					 function );
 
 					return( -1 );
@@ -2947,12 +2967,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 			 error,
 			 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 			 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-			 "%s: string is too small.",
+			 "%s: invalid string size value too small.",
 			 function );
 
 			return( -1 );
 		}
-		/* Format: HH:MM:SS */
+		/* Format: HH:MM:SS
+		 */
 		string[ internal_string_index++ ] = (uint8_t) '0' + (uint8_t) ( hours / 10 );
 		string[ internal_string_index++ ] = (uint8_t) '0' + (uint8_t) ( hours % 10 );
 
@@ -2976,12 +2997,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
 			}
-			/* Format: .### */
+			/* Format: .###
+			 */
 			string[ internal_string_index++ ] = (uint8_t) '.';
 
 			string[ internal_string_index + 2 ] = (uint8_t) '0' + (uint8_t) ( milli_seconds % 10 );
@@ -3004,12 +3026,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
 			}
-			/* Format: ### */
+			/* Format: ###
+			 */
 			string[ internal_string_index + 2 ] = (uint8_t) '0' + (uint8_t) ( micro_seconds % 10 );
 			micro_seconds                      /= 10;
 
@@ -3029,12 +3052,13 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
 			}
-			/* Format: ### */
+			/* Format: ###
+			 */
 			string[ internal_string_index + 2 ] = (uint8_t) '0' + (uint8_t) ( nano_seconds % 10 );
 			nano_seconds                       /= 10;
 
@@ -3057,7 +3081,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
@@ -3075,7 +3099,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 				 error,
 				 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 				 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-				 "%s: string is too small.",
+				 "%s: invalid string size value too small.",
 				 function );
 
 				return( -1 );
@@ -3089,7 +3113,7 @@ int libcdatetime_elements_copy_to_string_with_index(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
 		 LIBCERROR_ARGUMENT_ERROR_VALUE_TOO_SMALL,
-		 "%s: string is too small.",
+		 "%s: invalid string size value too small.",
 		 function );
 
 		return( -1 );

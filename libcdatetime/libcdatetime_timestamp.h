@@ -52,7 +52,8 @@ struct libcdatetime_internal_timestamp
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI timestamp type for Windows NT4 or earlier NOT implemented yet
 
 #else

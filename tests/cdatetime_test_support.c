@@ -139,7 +139,7 @@ int cdatetime_test_get_days_in_month(
 	 "error",
 	 error );
 
-	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "days_in_month",
 	 days_in_month,
 	 31 );
@@ -159,7 +159,7 @@ int cdatetime_test_get_days_in_month(
 	 "error",
 	 error );
 
-	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "days_in_month",
 	 days_in_month,
 	 29 );
@@ -179,7 +179,27 @@ int cdatetime_test_get_days_in_month(
 	 "error",
 	 error );
 
-	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
+	 "days_in_month",
+	 days_in_month,
+	 28 );
+
+	result = libcdatetime_get_days_in_month(
+	          &days_in_month,
+	          1900,
+	          2,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "days_in_month",
 	 days_in_month,
 	 28 );
@@ -199,7 +219,7 @@ int cdatetime_test_get_days_in_month(
 	 "error",
 	 error );
 
-	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "days_in_month",
 	 days_in_month,
 	 30 );
@@ -263,6 +283,11 @@ int cdatetime_test_get_days_in_month(
 	return( 1 );
 
 on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
 	return( 0 );
 }
 
@@ -272,12 +297,64 @@ on_error:
 int cdatetime_test_get_day_of_year(
      void )
 {
-	libcerror_error_t *error = NULL;
-	uint16_t day_of_year     = 0;
-	int result               = 0;
+	uint16_t expected_leap_year_days[ 12 ] = {
+		0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335 };
+	uint16_t expected_year_days[ 12 ]      = {
+		0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+
+	libcerror_error_t *error               = NULL;
+	uint16_t day_of_year                   = 0;
+	uint8_t month                          = 0;
+	int result                             = 0;
 
 	/* Test regular cases
 	 */
+	for( month = 1;
+	     month <= 12;
+	     month++ )
+	{
+		result = libcdatetime_get_day_of_year(
+		          &day_of_year,
+		          2000,
+		          month,
+		          1,
+		          &error );
+
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CDATETIME_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+		 "day_of_year",
+		 day_of_year,
+		 expected_leap_year_days[ month - 1 ] );
+
+		result = libcdatetime_get_day_of_year(
+		          &day_of_year,
+		          1999,
+		          month,
+		          1,
+		          &error );
+
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		CDATETIME_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		CDATETIME_TEST_ASSERT_EQUAL_UINT16(
+		 "day_of_year",
+		 day_of_year,
+		 expected_year_days[ month - 1 ] );
+	}
 	result = libcdatetime_get_day_of_year(
 	          &day_of_year,
 	          2000,
@@ -401,6 +478,11 @@ int cdatetime_test_get_day_of_year(
 	return( 1 );
 
 on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
 	return( 0 );
 }
 

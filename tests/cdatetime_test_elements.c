@@ -24,6 +24,20 @@
 #include <memory.h>
 #include <types.h>
 
+#if defined( HAVE_GNU_DL_DLSYM )
+#if !defined( __USE_GNU )
+#define __USE_GNU
+#define CDATETIME_TEST_DEFINITION_GNU
+#endif
+
+#include <dlfcn.h>
+
+#if defined( CDATETIME_TEST_DEFINITION_GNU )
+#undef __USE_GNU
+#undef CDATETIME_TEST_DEFINITION_GNU
+#endif
+#endif
+
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
 #endif
@@ -36,10 +50,8 @@
 #include <time.h>
 #endif /* !defined( WINAPI ) */
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
-#define __USE_GNU
-#include <dlfcn.h>
-#undef __USE_GNU
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __clang__ ) && !defined( __CYGWIN__ )
+#define HAVE_CDATETIME_TEST_FUNCTION_HOOK	1
 #endif
 
 #include "cdatetime_test_libcdatetime.h"
@@ -50,20 +62,22 @@
 
 #include "../libcdatetime/libcdatetime_elements.h"
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
-static struct tm *(*cdatetime_test_real_gmtime_r)(const time_t *, struct tm *) = NULL;
-static time_t (*cdatetime_test_real_time)(time_t *)                            = NULL;
+static struct tm *(*cdatetime_test_real_gmtime_r)(const time_t *, struct tm *)    = NULL;
+static struct tm *(*cdatetime_test_real_localtime_r)(const time_t *, struct tm *) = NULL;
+static time_t (*cdatetime_test_real_time)(time_t *)                               = NULL;
 
-int cdatetime_test_gmtime_r_attempts_before_fail                               = -1;
-int cdatetime_test_time_attempts_before_fail                                   = -1;
+int cdatetime_test_gmtime_r_attempts_before_fail                                  = -1;
+int cdatetime_test_localtime_r_attempts_before_fail                               = -1;
+int cdatetime_test_time_attempts_before_fail                                      = -1;
 
-/* Custom time for testing error cases
- * Returns a pointer to newly allocated data or NULL
+/* Custom gmtime_r for testing error cases
+ * Returns a pointer to struct tm or NULL on error
  */
 struct tm *gmtime_r(
-     const time_t *timep,
-     struct tm *result )
+            const time_t *timep,
+            struct tm *result )
 {
 	struct tm *result_tm = NULL;
 
@@ -90,11 +104,43 @@ struct tm *gmtime_r(
 	return( result_tm );
 }
 
+/* Custom localtime_r for testing error cases
+ * Returns a pointer to struct tm or NULL on error
+ */
+struct tm *localtime_r(
+            const time_t *timep,
+            struct tm *result )
+{
+	struct tm *result_tm = NULL;
+
+	if( cdatetime_test_real_localtime_r == NULL )
+	{
+		cdatetime_test_real_localtime_r = dlsym(
+		                                   RTLD_NEXT,
+		                                   "localtime_r" );
+	}
+	if( cdatetime_test_localtime_r_attempts_before_fail == 0 )
+	{
+		cdatetime_test_localtime_r_attempts_before_fail = -1;
+
+		return( NULL );
+	}
+	else if( cdatetime_test_localtime_r_attempts_before_fail > 0 )
+	{
+		cdatetime_test_localtime_r_attempts_before_fail--;
+	}
+	result_tm = cdatetime_test_real_localtime_r(
+	             timep,
+	             result );
+
+	return( result_tm );
+}
+
 /* Custom time for testing error cases
- * Returns a pointer to newly allocated data or NULL
+ * Returns the time or -1 on error
  */
 time_t time(
-     time_t *tloc )
+        time_t *tloc )
 {
 	time_t result_time = 0;
 
@@ -120,7 +166,7 @@ time_t time(
 	return( result_time );
 }
 
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 /* Tests the libcdatetime_elements_initialize function
  * Returns 1 if successful or 0 if not
@@ -134,7 +180,9 @@ int cdatetime_test_elements_initialize(
 
 #if defined( HAVE_CDATETIME_TEST_MEMORY )
 	int number_of_malloc_fail_tests   = 1;
+#if defined( OPTIMIZATION_DISABLED )
 	int number_of_memset_fail_tests   = 1;
+#endif
 	int test_number                   = 0;
 #endif
 
@@ -256,6 +304,8 @@ int cdatetime_test_elements_initialize(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -298,6 +348,7 @@ int cdatetime_test_elements_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) */
 
 	return( 1 );
@@ -323,8 +374,28 @@ on_error:
 int cdatetime_test_elements_free(
      void )
 {
-	libcerror_error_t *error = NULL;
-	int result               = 0;
+	libcdatetime_elements_t *elements = NULL;
+	libcerror_error_t *error          = NULL;
+	int result                        = 0;
+
+	/* Test regular cases
+	 */
+	result = libcdatetime_elements_free(
+	          &elements,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "elements",
+	 elements );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Test error cases
 	 */
@@ -454,9 +525,9 @@ int cdatetime_test_elements_copy(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_CDATETIME_TEST_MEMORY )
+#if defined( HAVE_CDATETIME_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY )
 
-	/* Test libcdatetime_elements_initialize with memcpy failing
+	/* Test libcdatetime_elements_copy with memcpy failing
 	 */
 	cdatetime_test_memcpy_attempts_before_fail = 0;
 
@@ -483,7 +554,7 @@ int cdatetime_test_elements_copy(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) */
+#endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY ) */
 
 	/* Clean up
 	 */
@@ -613,7 +684,7 @@ int cdatetime_test_elements_get_year(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "year",
 	 year,
 	 2019 );
@@ -682,7 +753,43 @@ int cdatetime_test_elements_get_year(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_year = time_elements_year;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	time_elements_year = ( (libcdatetime_internal_elements_t *) elements )->systemtime.wYear;
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wYear = 30828;
+
+	result = libcdatetime_elements_get_year(
+	          elements,
+	          &year,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wYear = time_elements_year;
+#else
+	time_elements_year = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_year;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_year = (int) UINT16_MAX;
+
+	result = libcdatetime_elements_get_year(
+	          elements,
+	          &year,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_year = time_elements_year;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -801,7 +908,7 @@ int cdatetime_test_elements_get_day_of_year(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "day_of_year",
 	 day_of_year,
 	 76 );
@@ -841,7 +948,7 @@ int cdatetime_test_elements_get_day_of_year(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "day_of_year",
 	 day_of_year,
 	 56 );
@@ -910,7 +1017,43 @@ int cdatetime_test_elements_get_day_of_year(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_yday = time_elements_day_of_year;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	time_elements_month = ( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth;
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = 13;
+
+	result = libcdatetime_elements_get_day_of_year(
+	          elements,
+	          &day_of_year,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = time_elements_month;
+#else
+	time_elements_day_of_year = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_yday;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_yday = 366;
+
+	result = libcdatetime_elements_get_day_of_year(
+	          elements,
+	          &day_of_year,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_yday = time_elements_day_of_year;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1029,7 +1172,7 @@ int cdatetime_test_elements_get_month(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "month",
 	 month,
 	 2 );
@@ -1098,7 +1241,43 @@ int cdatetime_test_elements_get_month(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = time_elements_month;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	time_elements_month = ( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth;
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = 13;
+
+	result = libcdatetime_elements_get_month(
+	          elements,
+	          &month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = time_elements_month;
+#else
+	time_elements_month = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = 12;
+
+	result = libcdatetime_elements_get_month(
+	          elements,
+	          &month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = time_elements_month;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1219,7 +1398,7 @@ int cdatetime_test_elements_get_day_of_month(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "day_of_month",
 	 day_of_month,
 	 26 );
@@ -1288,7 +1467,43 @@ int cdatetime_test_elements_get_day_of_month(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = time_elements_month;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	time_elements_month = ( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth;
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = 13;
+
+	result = libcdatetime_elements_get_day_of_month(
+	          elements,
+	          &day_of_month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = time_elements_month;
+#else
+	time_elements_month = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = 12;
+
+	result = libcdatetime_elements_get_day_of_month(
+	          elements,
+	          &day_of_month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = time_elements_month;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1324,7 +1539,43 @@ int cdatetime_test_elements_get_day_of_month(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mday = time_elements_day_of_month;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	time_elements_day_of_month = ( (libcdatetime_internal_elements_t *) elements )->systemtime.wDay;
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wDay = 32;
+
+	result = libcdatetime_elements_get_day_of_month(
+	          elements,
+	          &day_of_month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wDay = time_elements_day_of_month;
+#else
+	time_elements_day_of_month = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_mday;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mday = 32;
+
+	result = libcdatetime_elements_get_day_of_month(
+	          elements,
+	          &day_of_month,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mday = time_elements_day_of_month;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1441,17 +1692,17 @@ int cdatetime_test_elements_get_date_values(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "year",
 	 year,
 	 2019 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "month",
 	 month,
 	 2 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "day_of_month",
 	 day_of_month,
 	 26 );
@@ -1645,7 +1896,7 @@ int cdatetime_test_elements_get_hours(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "hours",
 	 hours,
 	 6 );
@@ -1714,7 +1965,7 @@ int cdatetime_test_elements_get_hours(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour = time_elements_hour;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1727,6 +1978,31 @@ int cdatetime_test_elements_get_hours(
 
 	libcerror_error_free(
 	 &error );
+
+#if !defined( WINAPI )
+	time_elements_hour = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour = 24;
+
+	result = libcdatetime_elements_get_hours(
+	          elements,
+	          &hours,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour = time_elements_hour;
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+#endif /* !defined( WINAPI ) */
 
 	/* Clean up
 	 */
@@ -1833,7 +2109,7 @@ int cdatetime_test_elements_get_minutes(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "minutes",
 	 minutes,
 	 59 );
@@ -1902,7 +2178,7 @@ int cdatetime_test_elements_get_minutes(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_min = time_elements_minute;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -1915,6 +2191,31 @@ int cdatetime_test_elements_get_minutes(
 
 	libcerror_error_free(
 	 &error );
+
+#if !defined( WINAPI )
+	time_elements_minute = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_min;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_min = 60;
+
+	result = libcdatetime_elements_get_minutes(
+	          elements,
+	          &minutes,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_min = time_elements_minute;
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+#endif /* !defined( WINAPI ) */
 
 	/* Clean up
 	 */
@@ -2021,7 +2322,7 @@ int cdatetime_test_elements_get_seconds(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "seconds",
 	 seconds,
 	 51 );
@@ -2090,7 +2391,7 @@ int cdatetime_test_elements_get_seconds(
 	          &error );
 
 	( (libcdatetime_internal_elements_t *) elements )->tm.tm_sec = time_elements_second;
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	CDATETIME_TEST_ASSERT_EQUAL_INT(
 	 "result",
@@ -2103,6 +2404,31 @@ int cdatetime_test_elements_get_seconds(
 
 	libcerror_error_free(
 	 &error );
+
+#if !defined( WINAPI )
+	time_elements_second = ( (libcdatetime_internal_elements_t *) elements )->tm.tm_sec;
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_sec = 60;
+
+	result = libcdatetime_elements_get_seconds(
+	          elements,
+	          &seconds,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_sec = time_elements_second;
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+#endif /* !defined( WINAPI ) */
 
 	/* Clean up
 	 */
@@ -2207,7 +2533,7 @@ int cdatetime_test_elements_get_milli_seconds(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "milli_seconds",
 	 milli_seconds,
 	 0 );
@@ -2277,7 +2603,7 @@ int cdatetime_test_elements_get_milli_seconds(
 
 	libcerror_error_free(
 	 &error );
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	/* Clean up
 	 */
@@ -2378,7 +2704,7 @@ int cdatetime_test_elements_get_micro_seconds(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "micro_seconds",
 	 micro_seconds,
 	 0 );
@@ -2526,7 +2852,7 @@ int cdatetime_test_elements_get_nano_seconds(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT16(
 	 "nano_seconds",
 	 nano_seconds,
 	 0 );
@@ -2674,17 +3000,17 @@ int cdatetime_test_elements_get_time_values(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "hours",
 	 hours,
 	 6 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "minutes",
 	 minutes,
 	 59 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	CDATETIME_TEST_ASSERT_EQUAL_UINT8(
 	 "seconds",
 	 seconds,
 	 51 );
@@ -2910,10 +3236,32 @@ int cdatetime_test_elements_set_date_and_time_values(
 
 	libcerror_error_free(
 	 &error );
-#endif
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
 	/* Test month value out of bounds
 	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          0,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	result = libcdatetime_elements_set_date_and_time_values(
 	          elements,
 	          2019,
@@ -2938,6 +3286,28 @@ int cdatetime_test_elements_set_date_and_time_values(
 
 	/* Test day of month value out of bounds
 	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          2,
+	          0,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	result = libcdatetime_elements_set_date_and_time_values(
 	          elements,
 	          2019,
@@ -3260,7 +3630,7 @@ int cdatetime_test_internal_elements_set_from_time_utc(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
 	/* Test libcdatetime_internal_elements_set_from_time_utc with gmtime_r failing
 	 */
@@ -3288,9 +3658,8 @@ int cdatetime_test_internal_elements_set_from_time_utc(
 
 		libcerror_error_free(
 		 &error );
-
 	}
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 	/* Clean up
 	 */
@@ -3414,6 +3783,37 @@ int cdatetime_test_internal_elements_set_from_time_localtime(
 	libcerror_error_free(
 	 &error );
 
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
+
+	/* Test libcdatetime_internal_elements_set_from_time_localtime with localtime_r failing
+	 */
+	cdatetime_test_localtime_r_attempts_before_fail = 0;
+
+	result = libcdatetime_internal_elements_set_from_time_localtime(
+	          (libcdatetime_internal_elements_t *) elements,
+	          &time_value,
+	          &error );
+
+	if( cdatetime_test_localtime_r_attempts_before_fail != -1 )
+	{
+		cdatetime_test_localtime_r_attempts_before_fail = -1;
+	}
+	else
+	{
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
+
 	/* Clean up
 	 */
 	result = libcdatetime_elements_free(
@@ -3516,7 +3916,7 @@ int cdatetime_test_elements_set_current_time_utc(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
 	/* Test libcdatetime_elements_set_current_time_utc with time failing
 	 */
@@ -3543,9 +3943,34 @@ int cdatetime_test_elements_set_current_time_utc(
 
 		libcerror_error_free(
 		 &error );
-
 	}
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+	/* Test libcdatetime_elements_set_current_time_utc with gmtime_r failing
+	 */
+	cdatetime_test_gmtime_r_attempts_before_fail = 0;
+
+	result = libcdatetime_elements_set_current_time_utc(
+	          elements,
+	          &error );
+
+	if( cdatetime_test_gmtime_r_attempts_before_fail != -1 )
+	{
+		cdatetime_test_gmtime_r_attempts_before_fail = -1;
+	}
+	else
+	{
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 	/* Clean up
 	 */
@@ -3645,7 +4070,7 @@ int cdatetime_test_elements_set_current_time_localtime(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
 	/* Test libcdatetime_elements_set_current_time_localtime with time failing
 	 */
@@ -3672,9 +4097,34 @@ int cdatetime_test_elements_set_current_time_localtime(
 
 		libcerror_error_free(
 		 &error );
-
 	}
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+	/* Test libcdatetime_elements_set_current_time_localtime with localtime_r failing
+	 */
+	cdatetime_test_localtime_r_attempts_before_fail = 0;
+
+	result = libcdatetime_elements_set_current_time_localtime(
+	          elements,
+	          &error );
+
+	if( cdatetime_test_localtime_r_attempts_before_fail != -1 )
+	{
+		cdatetime_test_localtime_r_attempts_before_fail = -1;
+	}
+	else
+	{
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 	/* Clean up
 	 */
@@ -3772,6 +4222,79 @@ int cdatetime_test_elements_get_delta_in_seconds(
 	 "result",
 	 result,
 	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT64(
+	 "number_of_seconds",
+	 number_of_seconds,
+	 (int64_t) 0 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_set_from_delta_in_seconds(
+	          first_elements,
+	          100,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_set_from_delta_in_seconds(
+	          second_elements,
+	          200,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_delta_in_seconds(
+	          first_elements,
+	          second_elements,
+	          &number_of_seconds,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT64(
+	 "number_of_seconds",
+	 number_of_seconds,
+	 (int64_t) -100 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_delta_in_seconds(
+	          second_elements,
+	          first_elements,
+	          &number_of_seconds,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT64(
+	 "number_of_seconds",
+	 number_of_seconds,
+	 (int64_t) 100 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -3937,6 +4460,20 @@ int cdatetime_test_elements_set_from_delta_in_seconds(
 	 "error",
 	 error );
 
+	result = libcdatetime_elements_set_from_delta_in_seconds(
+	          elements,
+	          -3600,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libcdatetime_elements_set_from_delta_in_seconds(
@@ -3955,6 +4492,37 @@ int cdatetime_test_elements_set_from_delta_in_seconds(
 
 	libcerror_error_free(
 	 &error );
+
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
+
+	/* Test libcdatetime_elements_set_from_delta_in_seconds with gmtime_r failing
+	 */
+	cdatetime_test_gmtime_r_attempts_before_fail = 0;
+
+	result = libcdatetime_elements_set_from_delta_in_seconds(
+	          elements,
+	          1,
+	          &error );
+
+	if( cdatetime_test_gmtime_r_attempts_before_fail != -1 )
+	{
+		cdatetime_test_gmtime_r_attempts_before_fail = -1;
+	}
+	else
+	{
+		CDATETIME_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 	/* Clean up
 	 */
@@ -4040,6 +4608,66 @@ int cdatetime_test_elements_get_string_size(
 	result = libcdatetime_elements_get_string_size(
 	          elements,
 	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 13 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_string_size(
+	          elements,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 11 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_string_size(
+	          elements,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIME,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 9 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_string_size(
+	          elements,
+	          &string_size,
 	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
 	          &error );
 
@@ -4048,7 +4676,50 @@ int cdatetime_test_elements_get_string_size(
 	 result,
 	 1 );
 
-/* TODO: compare result string size */
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_string_size(
+	          elements,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MILLI_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 24 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_elements_get_string_size(
+	          elements,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MICRO_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 27 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4065,7 +4736,10 @@ int cdatetime_test_elements_get_string_size(
 	 result,
 	 1 );
 
-/* TODO: compare result string size */
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 31 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4212,6 +4886,56 @@ int cdatetime_test_elements_copy_to_string(
 	 "error",
 	 error );
 
+#if defined( __GNUC__ ) && !defined( LIBCDATETIME_DLL_IMPORT )
+
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          2,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test regular cases
+	 */
+	result = libcdatetime_elements_copy_to_string(
+	          elements,
+	          string,
+	          128,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Feb 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#else
 	result = libcdatetime_elements_set_current_time_utc(
 	          elements,
 	          &error );
@@ -4239,11 +4963,11 @@ int cdatetime_test_elements_copy_to_string(
 	 result,
 	 1 );
 
-/* TODO: compare result string */
-
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBCDATETIME_DLL_IMPORT ) */
 
 	/* Test error cases
 	 */
@@ -4372,10 +5096,10 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_SSIZE(
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
 	 "string_index",
 	 string_index,
-	 (ssize_t) 26 );
+	 (size_t) 26 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4427,10 +5151,10 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_SSIZE(
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
 	 "string_index",
 	 string_index,
-	 (ssize_t) 26 );
+	 (size_t) 26 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4482,10 +5206,10 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_SSIZE(
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
 	 "string_index",
 	 string_index,
-	 (ssize_t) 26 );
+	 (size_t) 26 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4537,10 +5261,10 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_EQUAL_SSIZE(
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
 	 "string_index",
 	 string_index,
-	 (ssize_t) 26 );
+	 (size_t) 26 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -4556,7 +5280,665 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 0 );
 
-/* TODO add test coverage for remaining months */
+	/* Test copy a date in May to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          5,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "May 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in June to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          6,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Jun 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in July to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          7,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Jul 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in August to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          8,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Aug 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in September to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          9,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Sep 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in October to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          10,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Oct 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in November to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          11,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Nov 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date in December to a ctime string
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          2019,
+	          12,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Dec 26, 2019 06:59:51 UTC",
+	          string,
+	          26 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy date-only to a ctime string
+	 */
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 13 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "Dec 26, 2019",
+	          string,
+	          13 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy date-only to an ISO 8601 string
+	 */
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 11 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "2019-12-26",
+	          string,
+	          11 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy time-only to a string
+	 */
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_TIME,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 9 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "06:59:51",
+	          string,
+	          9 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy date and time with milli seconds to an ISO 8601 string
+	 */
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MILLI_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 24 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "2019-12-26T06:59:51.000",
+	          string,
+	          24 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy date and time with micro seconds to an ISO 8601 string
+	 */
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MICRO_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 27 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          "2019-12-26T06:59:51.000000",
+	          string,
+	          27 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test copy a date with year > 9999
+	 */
+	result = libcdatetime_elements_set_date_and_time_values(
+	          elements,
+	          10000,
+	          2,
+	          26,
+	          6,
+	          59,
+	          51,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	string_index = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Test copy a date in February to an ISO 8601 string
 	 */
@@ -4594,14 +5976,10 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 result,
 	 1 );
 
-	CDATETIME_TEST_ASSERT_IS_NULL(
-	 "error",
-	 error );
-
-	CDATETIME_TEST_ASSERT_EQUAL_SSIZE(
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
 	 "string_index",
 	 string_index,
-	 (ssize_t) 31 );
+	 (size_t) 31 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -5008,6 +6386,82 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	 &error );
 
 	string_index = 0;
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = 0;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wMonth = 2;
+#else
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = 12;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_mon = 1;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( WINAPI ) && ( WINVER >= 0x0500 )
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wHour = 24;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_TIME,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->systemtime.wHour = 6;
+#else
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour = 24;
+
+	result = libcdatetime_elements_copy_to_string_with_index(
+	          elements,
+	          string,
+	          128,
+	          &string_index,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_TIME,
+	          &error );
+
+	( (libcdatetime_internal_elements_t *) elements )->tm.tm_hour = 6;
+#endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	CDATETIME_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
 
 	/* Clean up
 	 */

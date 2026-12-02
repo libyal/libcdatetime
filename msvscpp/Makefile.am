@@ -3,9 +3,9 @@ MSVSCPP_FILES = \
 	cdatetime_test_error/cdatetime_test_error.vcproj \
 	cdatetime_test_support/cdatetime_test_support.vcproj \
 	cdatetime_test_timestamp/cdatetime_test_timestamp.vcproj \
+	libcdatetime.sln \
 	libcdatetime/libcdatetime.vcproj \
-	libcerror/libcerror.vcproj \
-	libcdatetime.sln
+	libcerror/libcerror.vcproj
 
 EXTRA_DIST = \
 	$(MSVSCPP_FILES)

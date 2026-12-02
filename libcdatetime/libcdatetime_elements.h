@@ -45,7 +45,7 @@ enum LIBCDATETIME_ELEMENTS_MODES
 {
 	LIBCDATETIME_ELEMENTS_MODE_DATE_TIME_IN_UTC,
 	LIBCDATETIME_ELEMENTS_MODE_DATE_TIME_IN_LOCALTIME,
-	LIBCDATETIME_ELEMENTS_MODE_DURATION,
+	LIBCDATETIME_ELEMENTS_MODE_DURATION
 };
 
 typedef struct libcdatetime_internal_elements libcdatetime_internal_elements_t;
@@ -63,7 +63,8 @@ struct libcdatetime_internal_elements
 
 #elif defined( WINAPI )
 
-/* TODO */
+/* TODO
+ */
 #error WINAPI date and time elements type for Windows NT4 or earlier NOT implemented yet
 
 #else

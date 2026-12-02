@@ -20,7 +20,23 @@
  */
 
 #include <common.h>
+#include <file_stream.h>
+#include <memory.h>
 #include <types.h>
+
+#if defined( HAVE_GNU_DL_DLSYM )
+#if !defined( __USE_GNU )
+#define __USE_GNU
+#define CDATETIME_TEST_DEFINITION_GNU
+#endif
+
+#include <dlfcn.h>
+
+#if defined( CDATETIME_TEST_DEFINITION_GNU )
+#undef __USE_GNU
+#undef CDATETIME_TEST_DEFINITION_GNU
+#endif
+#endif
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
 #include <stdlib.h>
@@ -34,10 +50,8 @@
 #include <time.h>
 #endif /* !defined( WINAPI ) */
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
-#define __USE_GNU
-#include <dlfcn.h>
-#undef __USE_GNU
+#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __clang__ ) && !defined( __CYGWIN__ )
+#define HAVE_CDATETIME_TEST_FUNCTION_HOOK	1
 #endif
 
 #include "cdatetime_test_libcdatetime.h"
@@ -46,7 +60,7 @@
 #include "cdatetime_test_memory.h"
 #include "cdatetime_test_unused.h"
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
 static struct tm *(*cdatetime_test_real_gmtime_r)(const time_t *, struct tm *) = NULL;
 static time_t (*cdatetime_test_real_time)(time_t *)                            = NULL;
@@ -54,12 +68,12 @@ static time_t (*cdatetime_test_real_time)(time_t *)                            =
 int cdatetime_test_gmtime_r_attempts_before_fail                               = -1;
 int cdatetime_test_time_attempts_before_fail                                   = -1;
 
-/* Custom time for testing error cases
- * Returns a pointer to newly allocated data or NULL
+/* Custom gmtime_r for testing error cases
+ * Returns a pointer to struct tm or NULL on error
  */
 struct tm *gmtime_r(
-     const time_t *timep,
-     struct tm *result )
+            const time_t *timep,
+            struct tm *result )
 {
 	struct tm *result_tm = NULL;
 
@@ -87,10 +101,10 @@ struct tm *gmtime_r(
 }
 
 /* Custom time for testing error cases
- * Returns a pointer to newly allocated data or NULL
+ * Returns the time or -1 on error
  */
 time_t time(
-     time_t *tloc )
+        time_t *tloc )
 {
 	time_t result_time = 0;
 
@@ -116,7 +130,7 @@ time_t time(
 	return( result_time );
 }
 
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 /* Tests the libcdatetime_timestamp_initialize function
  * Returns 1 if successful or 0 if not
@@ -130,7 +144,9 @@ int cdatetime_test_timestamp_initialize(
 
 #if defined( HAVE_CDATETIME_TEST_MEMORY )
 	int number_of_malloc_fail_tests     = 1;
+#if defined( OPTIMIZATION_DISABLED )
 	int number_of_memset_fail_tests     = 1;
+#endif
 	int test_number                     = 0;
 #endif
 
@@ -252,6 +268,8 @@ int cdatetime_test_timestamp_initialize(
 			 &error );
 		}
 	}
+#if defined( OPTIMIZATION_DISABLED )
+
 	for( test_number = 0;
 	     test_number < number_of_memset_fail_tests;
 	     test_number++ )
@@ -294,6 +312,7 @@ int cdatetime_test_timestamp_initialize(
 			 &error );
 		}
 	}
+#endif /* defined( OPTIMIZATION_DISABLED ) */
 #endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) */
 
 	return( 1 );
@@ -319,8 +338,28 @@ on_error:
 int cdatetime_test_timestamp_free(
      void )
 {
-	libcerror_error_t *error = NULL;
-	int result               = 0;
+	libcdatetime_timestamp_t *timestamp = NULL;
+	libcerror_error_t *error            = NULL;
+	int result                          = 0;
+
+	/* Test regular cases
+	 */
+	result = libcdatetime_timestamp_free(
+	          &timestamp,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "timestamp",
+	 timestamp );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
 
 	/* Test error cases
 	 */
@@ -450,9 +489,9 @@ int cdatetime_test_timestamp_copy(
 	libcerror_error_free(
 	 &error );
 
-#if defined( HAVE_CDATETIME_TEST_MEMORY )
+#if defined( HAVE_CDATETIME_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY )
 
-	/* Test libcdatetime_timestamp_initialize with memcpy failing
+	/* Test libcdatetime_timestamp_copy with memcpy failing
 	 */
 	cdatetime_test_memcpy_attempts_before_fail = 0;
 
@@ -479,7 +518,7 @@ int cdatetime_test_timestamp_copy(
 		libcerror_error_free(
 		 &error );
 	}
-#endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) */
+#endif /* defined( HAVE_CDATETIME_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) && defined( HAVE_NO_BUILTIN_MEMCPY ) */
 
 	/* Clean up
 	 */
@@ -639,7 +678,7 @@ int cdatetime_test_timestamp_set_current_time(
 
 #else
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
 
 	/* Test libcdatetime_timestamp_set_current_time with time failing
 	 */
@@ -666,9 +705,8 @@ int cdatetime_test_timestamp_set_current_time(
 
 		libcerror_error_free(
 		 &error );
-
 	}
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 #endif /* defined( WINAPI ) && ( WINVER >= 0x0500 ) */
 
@@ -951,6 +989,66 @@ int cdatetime_test_timestamp_get_string_size(
 	result = libcdatetime_timestamp_get_string_size(
 	          timestamp,
 	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 13 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_timestamp_get_string_size(
+	          timestamp,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 11 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_timestamp_get_string_size(
+	          timestamp,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIME,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 9 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_timestamp_get_string_size(
+	          timestamp,
+	          &string_size,
 	          LIBCDATETIME_STRING_FORMAT_TYPE_CTIME | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME | LIBCDATETIME_STRING_FORMAT_FLAG_TIMEZONE_INDICATOR,
 	          &error );
 
@@ -958,6 +1056,51 @@ int cdatetime_test_timestamp_get_string_size(
 	 "result",
 	 result,
 	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 26 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_timestamp_get_string_size(
+	          timestamp,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MILLI_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 24 );
+
+	CDATETIME_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libcdatetime_timestamp_get_string_size(
+	          timestamp,
+	          &string_size,
+	          LIBCDATETIME_STRING_FORMAT_TYPE_ISO8601 | LIBCDATETIME_STRING_FORMAT_FLAG_DATE_TIME_MICRO_SECONDS,
+	          &error );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 27 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -973,6 +1116,11 @@ int cdatetime_test_timestamp_get_string_size(
 	 "result",
 	 result,
 	 1 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_size",
+	 string_size,
+	 (size_t) 31 );
 
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
@@ -1137,6 +1285,18 @@ int cdatetime_test_timestamp_copy_to_string(
 	 "error",
 	 error );
 
+#if !defined( WINAPI )
+	result = memory_compare(
+	          "Jan 01, 1970 00:00:00",
+	          string,
+	          22 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+#endif
+
 	/* Test error cases
 	 */
 	result = libcdatetime_timestamp_copy_to_string(
@@ -1241,9 +1401,26 @@ int cdatetime_test_timestamp_copy_to_string_with_index(
 	 result,
 	 1 );
 
+	CDATETIME_TEST_ASSERT_EQUAL_SIZE(
+	 "string_index",
+	 string_index,
+	 (size_t) 22 );
+
 	CDATETIME_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+#if !defined( WINAPI )
+	result = memory_compare(
+	          "Jan 01, 1970 00:00:00",
+	          string,
+	          22 );
+
+	CDATETIME_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+#endif
 
 	/* Test error cases
 	 */
@@ -1264,9 +1441,12 @@ int cdatetime_test_timestamp_copy_to_string_with_index(
 	 "error",
 	 error );
 
-#if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ )
+	libcerror_error_free(
+	 &error );
 
-	/* Test libcdatetime_timestamp_copy_to_string_with_index with gmtime_r failing in libcdatetime_internal_elements_set_from_filetime_utc
+#if defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK )
+
+	/* Test libcdatetime_timestamp_copy_to_string_with_index with gmtime_r failing in libcdatetime_internal_elements_set_from_time_utc
 	 */
 	cdatetime_test_gmtime_r_attempts_before_fail = 0;
 
@@ -1295,9 +1475,8 @@ int cdatetime_test_timestamp_copy_to_string_with_index(
 
 		libcerror_error_free(
 		 &error );
-
 	}
-#endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) && !defined( __CYGWIN__ ) */
+#endif /* defined( HAVE_CDATETIME_TEST_FUNCTION_HOOK ) */
 
 #if defined( HAVE_CDATETIME_TEST_MEMORY )
 
