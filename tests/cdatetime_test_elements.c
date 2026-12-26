@@ -6021,7 +6021,7 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	libcerror_error_free(
 	 &error );
 
-	/* Test copy to string, which is too small for date and time seperator
+	/* Test copy to string, which is too small for date and time separator
 	 */
 	string_index = 0;
 
@@ -6093,7 +6093,7 @@ int cdatetime_test_elements_copy_to_string_with_index(
 	libcerror_error_free(
 	 &error );
 
-	/* Test copy to string, which is too small for date and time seperator
+	/* Test copy to string, which is too small for date and time separator
 	 */
 	string_index = 0;
 
